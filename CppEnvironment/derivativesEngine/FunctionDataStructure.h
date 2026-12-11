@@ -1,6 +1,7 @@
 // FunctionDataStructure.h
 #pragma once
 #include <memory>
+#include <stdexcept>
 using namespace std;
 
 enum class VariableIdentifier { X, Y, Z, U}; /// let's treat U as lambda for our problem

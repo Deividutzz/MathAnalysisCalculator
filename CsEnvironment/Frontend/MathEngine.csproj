@@ -5,6 +5,25 @@
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+        <NativeEngineDirectory>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\CppEnvironment\build\native'))</NativeEngineDirectory>
+        <NativeEngineFileName Condition="$([MSBuild]::IsOSPlatform('Windows'))">MathEngineNative.dll</NativeEngineFileName>
+        <NativeEngineFileName Condition="$([MSBuild]::IsOSPlatform('Linux'))">libMathEngineNative.so</NativeEngineFileName>
+        <NativeEngineFileName Condition="$([MSBuild]::IsOSPlatform('OSX'))">libMathEngineNative.dylib</NativeEngineFileName>
     </PropertyGroup>
+
+    <Target Name="CopyNativeEngine" AfterTargets="Build">
+        <Error Condition="'$(NativeEngineFileName)' == ''"
+               Text="The native C++ engine is not configured for this operating system." />
+        <Error Condition="!Exists('$(NativeEngineDirectory)\$(NativeEngineFileName)')"
+               Text="Native engine not found. Configure and build MathEngineNative with CMake in CppEnvironment/build first." />
+        <Copy SourceFiles="$(NativeEngineDirectory)\$(NativeEngineFileName)"
+              DestinationFolder="$(TargetDir)" />
+        <ItemGroup>
+            <NativeEngineRuntime Include="$(NativeEngineDirectory)\*.dll"
+                                 Exclude="$(NativeEngineDirectory)\$(NativeEngineFileName)" />
+        </ItemGroup>
+        <Copy SourceFiles="@(NativeEngineRuntime)"
+              DestinationFolder="$(TargetDir)" />
+    </Target>
 
 </Project>

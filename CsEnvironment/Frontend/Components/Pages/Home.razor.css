@@ -1,0 +1,117 @@
+.workbench {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 2rem 1rem 4rem;
+}
+
+.workbench-header {
+    margin-bottom: 2rem;
+}
+
+.eyebrow {
+    margin-bottom: 0.4rem;
+    color: #64748b;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+}
+
+.workbench-header h1 {
+    margin-bottom: 0.5rem;
+    color: #172033;
+    font-size: clamp(2rem, 5vw, 2.8rem);
+    font-weight: 700;
+}
+
+.intro {
+    max-width: 42rem;
+    margin: 0;
+    color: #586579;
+}
+
+.input-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 12rem auto;
+    align-items: end;
+    gap: 1rem;
+    padding: 1.25rem;
+    border: 1px solid #dce3ed;
+    border-radius: 0.75rem;
+    background: #fff;
+    box-shadow: 0 0.5rem 1.5rem rgb(15 23 42 / 5%);
+}
+
+.field {
+    display: grid;
+    gap: 0.4rem;
+}
+
+.field label {
+    color: #293548;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.field small {
+    color: #64748b;
+    font-size: 0.75rem;
+}
+
+.calculate-button {
+    min-height: 2.4rem;
+    white-space: nowrap;
+}
+
+.result-card {
+    margin-top: 1.5rem;
+    padding: 1.25rem;
+    border: 1px solid #dce3ed;
+    border-radius: 0.75rem;
+    background: #fff;
+}
+
+.result-card h2 {
+    margin: 0 0 0.75rem;
+    color: #293548;
+    font-size: 1rem;
+    font-weight: 650;
+}
+
+.result-expression {
+    margin-bottom: 0.5rem;
+    color: #64748b;
+    font-size: 0.85rem;
+}
+
+.derivative-expression {
+    display: block;
+    overflow-wrap: anywhere;
+    color: #172033;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 1rem;
+}
+
+.error-card {
+    border-color: #fecaca;
+    background: #fffafa;
+}
+
+.error-card h2,
+.error-card p {
+    color: #991b1b;
+}
+
+.error-card p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+    .input-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .calculate-button {
+        width: 100%;
+    }
+}
