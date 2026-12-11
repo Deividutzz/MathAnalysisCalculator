@@ -5,9 +5,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "DifferentiationEngine.h"
-#include "FunctionParser.h"
-#include "FunctionUnparser.h"
+#include "ExpressionHandler.h"
 
 namespace {
 constexpr size_t MaxExpressionBytes = 4096;
@@ -79,10 +77,9 @@ MathEngineStatus differentiateImpl(
             reinterpret_cast<const char*>(expressionUtf8),
             expressionLength);
 
-        std::unique_ptr<Node> expression;
+        std::unique_ptr<Expression> expression;
         try {
-            Parser parser(source);
-            expression = parser.getAST();
+            expression = std::make_unique<Expression>(source);
         } catch (const std::exception& error) {
             return writeResult(
                 error.what(),
@@ -92,22 +89,9 @@ MathEngineStatus differentiateImpl(
                 resultRequired);
         }
 
-        if (!expression) {
-            return writeResult(
-                "Expression could not be parsed.",
-                MATH_ENGINE_PARSE_ERROR,
-                resultUtf8,
-                resultCapacity,
-                resultRequired);
-        }
-
         try {
-            Differentiator differentiator;
-            auto derivative = differentiator.differentiate(
-                expression.get(),
-                differentiationVariable);
             return writeResult(
-                ASTPrinter::unparse(derivative.get()),
+                expression->getDiff(differentiationVariable),
                 MATH_ENGINE_SUCCESS,
                 resultUtf8,
                 resultCapacity,

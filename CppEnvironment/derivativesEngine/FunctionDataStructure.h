@@ -73,10 +73,13 @@ public:
         if (nodeType == NodeType::VARIABLE) {
             return make_unique<Node>(varIdentifier);
         }
-        // 3. If it is an operator, we clone recursively the children
-        auto leftCopy = leftChild ? leftChild->clone() : nullptr;
-        auto rightCopy = rightChild ? rightChild->clone() : nullptr;
 
+        auto leftCopy = leftChild ? leftChild->clone() : nullptr;
+        if (!rightChild) {
+            return make_unique<Node>(nodeType, std::move(leftCopy));
+        }
+
+        auto rightCopy = rightChild ? rightChild->clone() : nullptr;
         return make_unique<Node>(nodeType, std::move(leftCopy), std::move(rightCopy));
     }
 private:

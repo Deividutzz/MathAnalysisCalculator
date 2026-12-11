@@ -13,12 +13,9 @@ using namespace std;
 
 class Expression {
 public:
-    Expression(string equation) : parser(equation) {
-        try {
-            //this->parser = new Parser(equation);
-            expression = parser.getAST();
-        } catch (const exception &e) {
-            cout << "Parsing failed: " << e.what() << endl;
+    Expression(string equation) : parser(equation), expression(parser.getAST()) {
+        if (!expression) {
+            throw runtime_error("Expression could not be parsed.");
         }
     }
 
@@ -26,14 +23,21 @@ public:
         if (!expression) {
             return "Error: No valid expression tree found.";
         }
-        Simplifier simple;
 
         const VariableIdentifier var = parser.getConverter(dx);
-        unique_ptr<Node> differential = differentiate(var);
-        differential = simple.simplify(differential.get());
+        return getDiff(var);
+    }
+
+    string getDiff(VariableIdentifier dx) {
+        if (!expression) {
+            return "Error: No valid expression tree found.";
+        }
+
+        unique_ptr<Node> differential = differentiate(dx);
+        Simplifier simplifier;
+        differential = simplifier.simplify(differential.get());
 
         return ASTPrinter::unparse(differential.get());
-        // return a method that unparse this
     }
 
 private:

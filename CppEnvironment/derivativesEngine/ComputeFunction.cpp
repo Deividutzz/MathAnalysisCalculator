@@ -9,8 +9,14 @@ int main()
 {
     string equation = "";
     getline(cin, equation);
-    Expression expr(equation);
-    cout << "The partial differential is: " << expr.getDiff('u');
+    unique_ptr<Expression> expr;
+    try {
+        expr = make_unique<Expression>(equation);
+    } catch (const exception& error) {
+        cout << "Parsing failed: " << error.what() << endl;
+        return 1;
+    }
+    cout << "The partial differential is: " << expr->getDiff('u');
     // need later an unparser
     return 0;
 }
