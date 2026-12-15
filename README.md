@@ -75,13 +75,13 @@ Executables are placed in the build directory (the exact configuration subdirect
 .\CppEnvironment\build\MatrixDetCalc.exe
 ```
 
-The frontend expects `MathEngineNative` in `CppEnvironment\build\native`. Build the C++ targets first, then run:
+Running the frontend automatically configures and builds the `MathEngineNative` C++ library with CMake, then copies it into the frontend output directory. On Windows, the build uses the MinGW Makefiles generator by default, so ensure CMake and a C++23 MinGW toolchain are on `PATH`, then run:
 
 ```powershell
 dotnet run --project .\CsEnvironment\Frontend\MathEngine.csproj
 ```
 
-The frontend build copies the native library (and required MinGW runtime DLL, when applicable) into its output directory.
+The native build output is placed in `CppEnvironment\build\native`; any required MinGW runtime DLL is copied into the frontend output directory as well.
 
 ## Analysis executable: current behavior
 

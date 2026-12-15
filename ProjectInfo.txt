@@ -1,0 +1,4 @@
+Project additional info:
+
+Command for running the server:
+dotnet run --project .\CsEnvironment\Frontend\MathEngine.csproj
