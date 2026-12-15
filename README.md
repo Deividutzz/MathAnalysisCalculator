@@ -1,6 +1,6 @@
 # MathAnalysisCalculator
 
-MathAnalysisCalculator is an early-stage C++ mathematics engine for calculations from mathematical analysis. The long-term goal is to analyze an implicit equation
+MathAnalysisCalculator is an early-stage mathematical-analysis workbench with a C++ expression engine and a Blazor frontend. The long-term goal is to analyze an implicit equation
 
 ```text
 F(x, y, z) = 0
@@ -12,12 +12,14 @@ and locate and classify local extrema using first- and second-order derivatives 
 
 | Area | Current status |
 | --- | --- |
-| Expression input | A single expression can be read by the analysis executable. |
+| Expression input | The analysis executable reads one expression; the Blazor workbench accepts an expression and differentiation variable. |
 | Parsing | Builds an owned expression tree for the supported syntax below. |
-| Symbolic differentiation | Can construct first partial derivatives with respect to `x`, `y`, or `z` for supported expressions. |
-| Derivative output | Prints the derivative as a parenthesized expression string. |
+| Symbolic differentiation | Available in the C++ engine and through a C ABI shared library for supported expressions. |
+| Frontend | Minimal Blazor workbench calls the native C++ API and displays derivatives or engine errors. |
+| Derivative output | Available in the console and workbench as a parenthesized expression string. |
 | Expression evaluation | Not implemented. |
-| Simplification | Not implemented; `Simplifier` is an empty placeholder. |
+| Simplification | Basic simplification is implemented but needs broader correctness tests. |
+| Graphing | Not implemented. |
 | Jacobian, Hessian, extrema analysis | Not implemented. |
 | Matrix determinant | Separate executable for square integer matrices. |
 
@@ -37,27 +39,34 @@ This status describes the code currently in the repository; the future-work sect
     │   ├── FunctionDataStructure.h   # Expression-tree node and node types
     │   ├── FunctionParser.h          # Recursive-descent parser
     │   ├── FunctionUnparser.h        # AST-to-expression printer
-    │   └── Simplifier.h              # Empty placeholder
+    │   ├── NativeApi.h/.cpp          # C ABI used by the frontend
+    │   └── Simplifier.h              # Early-stage expression simplifier
     └── resources/
         └── MatrixDetCalc.cpp         # Standalone integer determinant program
+CsEnvironment/
+  Frontend/                            # Blazor workbench and native adapter
 ```
 
 ## Requirements and build
 
 - CMake 3.25 or newer
 - A C++ compiler with C++23 support
+- .NET 10 SDK to build and run the Blazor frontend
 
-Configure and build from the repository root:
+Configure, build, and test the C++ engine from the repository root:
 
 ```powershell
-cmake -S .\CppEnvironment -B .\CppEnvironment\build
+cmake -S .\CppEnvironment -B .\CppEnvironment\build -DBUILD_TESTING=ON
 cmake --build .\CppEnvironment\build
+ctest --test-dir .\CppEnvironment\build --output-on-failure
 ```
 
-The CMake project defines two executable targets:
+The CMake project defines two executable targets and a shared library:
 
 - `AnalyzisEngine` (the target name as currently spelled in `CMakeLists.txt`)
 - `MatrixDetCalc`
+- `MathEngineNative` (C ABI library used by the frontend)
+- `NativeApiTests` (CTest coverage for the native API)
 
 Executables are placed in the build directory (the exact configuration subdirectory can vary by generator). For example, with a single-configuration generator on Windows:
 
@@ -66,22 +75,30 @@ Executables are placed in the build directory (the exact configuration subdirect
 .\CppEnvironment\build\MatrixDetCalc.exe
 ```
 
-## Analysis executable: current behavior
+The frontend expects `MathEngineNative` in `CppEnvironment\build\native`. Build the C++ targets first, then run:
 
-`AnalyzisEngine` reads one line from standard input as an expression, parses it, differentiates with respect to `x`, and writes the result. For example:
-
-```text
-Input:  x^2 + sin(y)
-Output: The partial differential is: (((2 * (x ^ (2 - 1))) * 1) + (cos(y) * 0))
+```powershell
+dotnet run --project .\CsEnvironment\Frontend\MathEngine.csproj
 ```
 
-The output is intentionally a direct representation of the derivative tree. It is not simplified, so terms such as `cos(y) * 0` remain. The executable currently fixes the differentiation variable to `x`; although the expression API accepts a variable character, the command-line program does not ask the user to select one.
+The frontend build copies the native library (and required MinGW runtime DLL, when applicable) into its output directory.
+
+## Analysis executable: current behavior
+
+`AnalyzisEngine` reads one line from standard input as an expression, parses it, differentiates with respect to `u`, and writes the result. For example:
+
+```text
+Input:  x^2
+Output: The partial differential is: 0
+```
+
+The console entry point currently fixes the differentiation variable to `u`. The web workbench lets the user choose `x`, `y`, `z`, or `u` and calls the same C++ differentiation implementation through the native C ABI. The derivative tree is simplified before it is printed by the existing expression facade; simplification remains early-stage and is not guaranteed to preserve every domain edge case.
 
 The parser removes whitespace and recognizes:
 
 | Syntax | Examples |
 | --- | --- |
-| Variables | `x`, `y`, `z` |
+| Variables | `x`, `y`, `z`, `u` |
 | Numeric literals | `3`, `2.5` |
 | Binary arithmetic | `+`, `-`, `*`, `/`, `^` |
 | Parentheses | `(x + y) * z` |
@@ -148,8 +165,8 @@ Numerical solvers generally cannot promise to find every solution for an arbitra
 
 ## Current limitations
 
-- The analysis executable computes only one first partial derivative per run and always selects `x`.
+- The analysis executable computes only one first partial derivative per run and always selects `u`; the workbench can select `x`, `y`, `z`, or `u`.
 - There is no expression evaluator, solver, Jacobian/Hessian API, or extremum classifier.
 - Expressions are represented with `double` constants, but the determinant utility uses integer arithmetic; these are separate components.
-- The parser and differentiation engine have no accompanying automated tests in the current project.
+- Automated coverage currently exercises the native API only; parser/differentiator unit coverage and managed tests remain future work.
 - Error handling and input validation in the analysis path are still early-stage.

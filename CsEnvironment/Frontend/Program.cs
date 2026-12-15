@@ -1,8 +1,11 @@
 using MathEngine.Components;
+using MathEngine.Application.Abstractions;
+using MathEngine.Infrastructure.Engine.Native;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
+builder.Services.AddScoped<IExpressionEngine, NativeExpressionEngine>();
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 

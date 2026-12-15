@@ -2,6 +2,7 @@
 #include <memory>
 #include <cmath>
 #include <stdexcept>
+#include <vector>
 #include "FunctionDataStructure.h"
 
 using namespace std;
@@ -30,17 +31,12 @@ public:
                     case NodeType::COS: return make_unique <Node>(cos(value));
                     case NodeType::EXP: return make_unique <Node>(exp(value));
                     case NodeType::LOG:
-                        if (value < 1) throw runtime_error("Domain error: Logarithm value cannot be less than 1");
-                            return make_unique <Node>(log(value));
+                        if (value <= 0) throw runtime_error("Domain error: Logarithm value must be positive");
+                        return make_unique <Node>(log(value));
                     default: break;
                 }
             }
             return make_unique <Node>(root->getType(), std::move(simplifiedLeft));
-        }
-
-        if (auto assocFolded = foldAssociative(
-            root->getType(),simplifiedLeft, simplifiedRight)) {
-            return simplify(assocFolded.get());
         }
 
         /// Step 3: Binary operators
@@ -57,7 +53,14 @@ public:
                 case NodeType::DIVIDE:
                     if ( rtValue == 0.0 ) throw runtime_error("Domain error: Division by zero cannot be performed");
                     return make_unique <Node>(ltValue / rtValue);
-                case NodeType::POWER: return make_unique <Node>(pow(ltValue, rtValue));
+                case NodeType::POWER:
+                    if (ltValue == 0.0 && rtValue <= 0.0) {
+                        throw runtime_error("Domain error: Zero cannot be raised to a non-positive power");
+                    }
+                    if (ltValue < 0.0 && std::floor(rtValue) != rtValue) {
+                        throw runtime_error("Domain error: A negative base requires an integer exponent");
+                    }
+                    return make_unique<Node>(pow(ltValue, rtValue));
                 default: break;
             }
         }
@@ -66,35 +69,27 @@ public:
         /// Inspect identities and annihilators side-by-side
         NodeType op = root->getType();
 
+        if (op == NodeType::ADD || op == NodeType::SUBTRACT) {
+            return normalizeAdditive(
+                op,
+                simplifiedLeft.get(),
+                simplifiedRight.get());
+        }
+
+        if (op == NodeType::MULTIPLY) {
+            return normalizeProduct(
+                simplifiedLeft.get(),
+                simplifiedRight.get());
+        }
+
         switch (op) {
-            case NodeType::ADD:
-                if (isConstant(simplifiedRight.get(), 0.0)) return simplifiedLeft;
-                if (isConstant(simplifiedLeft.get(), 0.0)) return simplifiedRight;
-
-                break;
-            case NodeType::SUBTRACT:
-                if (isConstant(simplifiedRight.get(), 0.0)) return simplifiedLeft;
-                //if (isConstant(simplifiedLeft.get(), 0.0)) return simplifiedRight;
-                /// this case needs further correction because the case is 0 - x
-
-                break;
-            case NodeType::MULTIPLY:
-                if (isConstant(simplifiedLeft.get(),0.0)
-                || isConstant(simplifiedRight.get(), 0.0)) return make_unique<Node>(0.0);
-
-                if (isConstant(simplifiedRight.get(),1.0)) return simplifiedLeft; // x*1 = x
-                if (isConstant(simplifiedLeft.get(),1.0)) return simplifiedRight; // 1*x = x
-
-                break;
             case NodeType::DIVIDE:
-                if (isConstant(simplifiedLeft.get(),0.0)) return make_unique<Node>(0.0);
                 if (isConstant(simplifiedRight.get(),1.0)) return simplifiedLeft;
 
                 break;
             case NodeType::POWER:
                 if (isConstant(simplifiedRight.get(),1.0)) return simplifiedLeft;
                 if (isConstant(simplifiedRight.get(),0.0)) return make_unique<Node>(1.0);
-                if (isConstant(simplifiedLeft.get(),0.0)) return make_unique<Node>(0.0);
                 if (isConstant(simplifiedLeft.get(),1.0)) return make_unique<Node>(1.0);
 
                 break;
@@ -105,59 +100,217 @@ public:
         return make_unique<Node>(op, std::move(simplifiedLeft), std::move(simplifiedRight));
     }
 private:
-    // Helper method for folding constants across associative chains
-    unique_ptr<Node> foldAssociative(NodeType op,
-    unique_ptr<Node>& left, unique_ptr<Node>& right) {
-        if (op != NodeType::ADD && op != NodeType::MULTIPLY) {
-            return nullptr;
+    struct AdditiveTerm {
+        double coefficient;
+        unique_ptr<Node> base;
+    };
+
+    struct MultiplicativeFactor {
+        double exponent;
+        unique_ptr<Node> base;
+    };
+
+    static bool structurallyEqual(const Node* left, const Node* right) {
+        if (left == right) return true;
+        if (!left || !right || left->getType() != right->getType()) return false;
+
+        switch (left->getType()) {
+            case NodeType::CONSTANT:
+                return left->getValue() == right->getValue();
+            case NodeType::VARIABLE:
+                return left->getVariable() == right->getVariable();
+            case NodeType::ADD:
+            case NodeType::MULTIPLY:
+                return (structurallyEqual(left->getLeft(), right->getLeft()) &&
+                        structurallyEqual(left->getRight(), right->getRight())) ||
+                       (structurallyEqual(left->getLeft(), right->getRight()) &&
+                        structurallyEqual(left->getRight(), right->getLeft()));
+            default:
+                return structurallyEqual(left->getLeft(), right->getLeft()) &&
+                       structurallyEqual(left->getRight(), right->getRight());
+        }
+    }
+
+    static void collectAdditiveTerms(
+        const Node* node,
+        double sign,
+        double& constant,
+        vector<AdditiveTerm>& terms)
+    {
+        if (node->getType() == NodeType::ADD) {
+            collectAdditiveTerms(node->getLeft(), sign, constant, terms);
+            collectAdditiveTerms(node->getRight(), sign, constant, terms);
+            return;
+        }
+        if (node->getType() == NodeType::SUBTRACT) {
+            collectAdditiveTerms(node->getLeft(), sign, constant, terms);
+            collectAdditiveTerms(node->getRight(), -sign, constant, terms);
+            return;
         }
 
-        /// Lambda helper
-        auto compute = [&](double a, double b) {
-            return (op == NodeType::ADD) ? (a + b) : (a * b);
+        double coefficient = sign;
+        const Node* base = node;
+        if (node->getType() == NodeType::CONSTANT) {
+            constant += coefficient * node->getValue();
+            return;
+        }
+        if (node->getType() == NodeType::MULTIPLY) {
+            if (node->getLeft()->getType() == NodeType::CONSTANT) {
+                coefficient *= node->getLeft()->getValue();
+                base = node->getRight();
+            } else if (node->getRight()->getType() == NodeType::CONSTANT) {
+                coefficient *= node->getRight()->getValue();
+                base = node->getLeft();
+            }
+        }
+
+        if (coefficient == 0.0) return;
+        for (auto& term : terms) {
+            if (structurallyEqual(term.base.get(), base)) {
+                term.coefficient += coefficient;
+                return;
+            }
+        }
+        terms.push_back({coefficient, base->clone()});
+    }
+
+    unique_ptr<Node> normalizeAdditive(
+        NodeType op,
+        const Node* left,
+        const Node* right)
+    {
+        double constant = 0.0;
+        vector<AdditiveTerm> terms;
+        collectAdditiveTerms(left, 1.0, constant, terms);
+        collectAdditiveTerms(
+            right,
+            op == NodeType::SUBTRACT ? -1.0 : 1.0,
+            constant,
+            terms);
+
+        unique_ptr<Node> result;
+        auto append = [&](double signedCoefficient, unique_ptr<Node> base) {
+            const double magnitude = std::abs(signedCoefficient);
+            unique_ptr<Node> term = magnitude == 1.0
+                ? std::move(base)
+                : make_unique<Node>(
+                    NodeType::MULTIPLY,
+                    make_unique<Node>(magnitude),
+                    std::move(base));
+
+            if (!result) {
+                result = signedCoefficient < 0.0
+                    ? make_unique<Node>(
+                        NodeType::SUBTRACT,
+                        make_unique<Node>(0.0),
+                        std::move(term))
+                    : std::move(term);
+            } else if (signedCoefficient < 0.0) {
+                result = make_unique<Node>(
+                    NodeType::SUBTRACT,
+                    std::move(result),
+                    std::move(term));
+            } else {
+                result = make_unique<Node>(
+                    NodeType::ADD,
+                    std::move(result),
+                    std::move(term));
+            }
         };
 
-        // Case A: Left is an operator of the same type, Right is a constant
-        if (left->getType() == op && right->getType() == NodeType::CONSTANT) {
-            double c2 = right->getValue();
-            Node* innerLeft = left->getLeft();
-            Node* innerRight = left->getRight();
-
-            // Subcase 1: (c1 op x) op c2 -> (c1 op c2) op x
-            if (innerLeft->getType() == NodeType::CONSTANT) {
-                double combined = compute(innerLeft->getValue(), c2);
-                return make_unique<Node>(op,make_unique<Node>(combined),innerRight->clone());
-            }
-            // Subcase 2: (x op c1) op c2  ->  (c1 op c2) op x
-            if (innerRight->getType() == NodeType::CONSTANT) {
-                double combined = compute(innerRight->getValue(), c2);
-                return make_unique<Node>(op, make_unique<Node>(combined), innerLeft->clone());
+        for (auto& term : terms) {
+            if (term.coefficient == 0.0) continue;
+            append(term.coefficient, std::move(term.base));
+        }
+        if (constant != 0.0 || !result) {
+            if (!result) {
+                result = make_unique<Node>(constant);
+            } else if (constant < 0.0) {
+                result = make_unique<Node>(
+                    NodeType::SUBTRACT,
+                    std::move(result),
+                    make_unique<Node>(std::abs(constant)));
+            } else {
+                result = make_unique<Node>(
+                    NodeType::ADD,
+                    std::move(result),
+                    make_unique<Node>(constant));
             }
         }
+        return result;
+    }
 
-        // Case B: Left is a constant, Right is an op of the same type
-        if (left->getType() == NodeType::CONSTANT && right->getType() == op) {
-            double c1 = left->getValue();
-            Node* innerLeft = right->getLeft();
-            Node* innerRight = right->getRight();
-
-            // Subcase 3: c1 op (c2 op x)  ->  (c1 op c2) op x
-            if (innerLeft->getType() == NodeType::CONSTANT) {
-                double combined = compute(c1, innerLeft->getValue());
-                return make_unique<Node>(op, make_unique<Node>(combined), innerRight->clone());
-            }
-            // Subcase 4: c1 op (x op c2)  ->  (c1 op c2) op x
-            if (innerRight->getType() == NodeType::CONSTANT) {
-                double combined = compute(c1, innerRight->getValue());
-                return make_unique<Node>(op, make_unique<Node>(combined), innerLeft->clone());
-            }
+    static void collectFactors(
+        const Node* node,
+        double& coefficient,
+        vector<MultiplicativeFactor>& factors)
+    {
+        if (node->getType() == NodeType::MULTIPLY) {
+            collectFactors(node->getLeft(), coefficient, factors);
+            collectFactors(node->getRight(), coefficient, factors);
+            return;
+        }
+        if (node->getType() == NodeType::CONSTANT) {
+            coefficient *= node->getValue();
+            return;
         }
 
-        return nullptr; // It means the pattern did not match
+        const Node* base = node;
+        double exponent = 1.0;
+        if (node->getType() == NodeType::POWER &&
+            node->getRight()->getType() == NodeType::CONSTANT) {
+            base = node->getLeft();
+            exponent = node->getRight()->getValue();
+        }
+
+        for (auto& factor : factors) {
+            if (structurallyEqual(factor.base.get(), base)) {
+                factor.exponent += exponent;
+                return;
+            }
+        }
+        factors.push_back({exponent, base->clone()});
+    }
+
+    unique_ptr<Node> normalizeProduct(const Node* left, const Node* right) {
+        double coefficient = 1.0;
+        vector<MultiplicativeFactor> factors;
+        collectFactors(left, coefficient, factors);
+        collectFactors(right, coefficient, factors);
+
+        if (coefficient == 0.0) return make_unique<Node>(0.0);
+
+        unique_ptr<Node> result;
+        auto append = [&](unique_ptr<Node> factor) {
+            if (!result) {
+                result = std::move(factor);
+            } else {
+                result = make_unique<Node>(
+                    NodeType::MULTIPLY,
+                    std::move(result),
+                    std::move(factor));
+            }
+        };
+
+        if (coefficient != 1.0 || factors.empty()) {
+            append(make_unique<Node>(coefficient));
+        }
+        for (auto& factor : factors) {
+            if (factor.exponent == 0.0) continue;
+            if (factor.exponent == 1.0) {
+                append(std::move(factor.base));
+            } else {
+                append(make_unique<Node>(
+                    NodeType::POWER,
+                    std::move(factor.base),
+                    make_unique<Node>(factor.exponent)));
+            }
+        }
+        return result ? std::move(result) : make_unique<Node>(coefficient);
     }
 
     // Helper to check if a node is a specific constant value safely
     static bool isConstant(const Node* node, double value) {
-        return node && node->getType() == NodeType::CONSTANT && std::abs(node->getValue() - value) < 1e-9;
+        return node && node->getType() == NodeType::CONSTANT && node->getValue() == value;
     }
 };

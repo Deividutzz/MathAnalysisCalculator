@@ -1,7 +1,89 @@
-﻿@page "/"
+@page "/"
+@rendermode InteractiveServer
+@inject IExpressionEngine ExpressionEngine
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Math Analysis Workbench</PageTitle>
 
-<h1>Hello, world!</h1>
+<section class="workbench">
+    <header class="workbench-header">
+        <p class="eyebrow">MATH ANALYSIS</p>
+        <h1>Function workbench</h1>
+        <p class="intro">Enter an expression and calculate a symbolic partial derivative with the C++ engine.</p>
+    </header>
 
-Welcome to your new app.
+    <EditForm Model="form" OnSubmit="Differentiate" FormName="differentiate">
+        <div class="input-grid">
+            <div class="field expression-field">
+                <label for="expression">Expression</label>
+                <InputText id="expression" class="form-control" maxlength="512" @bind-Value="form.Expression" />
+                <small>Use x, y, z, u; operators + - * / ^; and sin, cos, exp, log.</small>
+            </div>
+            <div class="field variable-field">
+                <label for="variable">Differentiate with respect to</label>
+                <InputSelect id="variable" class="form-select" @bind-Value="form.Variable">
+                    <option value="x">x</option>
+                    <option value="y">y</option>
+                    <option value="z">z</option>
+                    <option value="u">u</option>
+                </InputSelect>
+            </div>
+            <button class="btn btn-primary calculate-button" type="submit" disabled="@isWorking">
+                @(isWorking ? "Calculating..." : "Differentiate")
+            </button>
+        </div>
+    </EditForm>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="result-card error-card" role="alert">
+            <h2>Could not calculate derivative</h2>
+            <p>@errorMessage</p>
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(derivative))
+    {
+        <div class="result-card" aria-live="polite">
+            <h2>Derivative</h2>
+            <p class="result-expression">d/d@form.Variable (@form.Expression)</p>
+            <output class="derivative-expression">@derivative</output>
+        </div>
+    }
+</section>
+
+@code {
+    private readonly DifferentiationForm form = new();
+    private string? derivative;
+    private string? errorMessage;
+    private bool isWorking;
+
+    private void Differentiate(EditContext _)
+    {
+        derivative = null;
+        errorMessage = null;
+        isWorking = true;
+
+        try
+        {
+            if (string.IsNullOrEmpty(form.Variable) || form.Variable.Length != 1)
+            {
+                throw new ExpressionEngineException("Choose a variable to differentiate with respect to.");
+            }
+
+            derivative = ExpressionEngine.Differentiate(form.Expression, form.Variable[0]);
+        }
+        catch (ExpressionEngineException exception)
+        {
+            errorMessage = exception.Message;
+        }
+        finally
+        {
+            isWorking = false;
+        }
+    }
+
+    private sealed class DifferentiationForm
+    {
+        public string Expression { get; set; } = "x^2 + sin(x)";
+        public string Variable { get; set; } = "x";
+    }
+}
