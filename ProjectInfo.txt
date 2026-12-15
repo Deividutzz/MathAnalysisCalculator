@@ -1,4 +1,20 @@
-Project additional info:
+Additional Info About Project:
 
-Command for running the server:
+Blazor workbench
+  ├─ Expression list and input
+  ├─ Selected-variable derivative/result panel
+  └─ Interactive 2D plot (Plotly.js)
+           │
+C# application services and DTOs
+           │ P/Invoke
+C ABI wrapper around C++ engine
+           │
+C++ expression library
+  ├─ Parser and AST
+  ├─ Evaluation and derivatives
+  └─ Formatting and later analysis algorithms
+
+
+
 dotnet run --project .\CsEnvironment\Frontend\MathEngine.csproj
+dotnet run --project .\CsEnvironment\Frontend\MathEngine.csproj --launch-profile http
